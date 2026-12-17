@@ -1,0 +1,95 @@
+Do not treat a named environment as the base environment
+
+This matters when conda itself is installed in the named environment.
+
+Draft upstream. Taken from the pull request at commit a593af95, and adapted to
+apply on top of 334.patch.
+https://github.com/conda/menuinst/pull/538
+
+diff --git a/menuinst/platforms/base.py b/menuinst/platforms/base.py
+index 3652a07..81f1ec3 100644
+--- a/menuinst/platforms/base.py
++++ b/menuinst/platforms/base.py
+@@ -15,6 +15,7 @@ from typing import Any, Iterable, Mapping
+ from ..utils import (
+     DEFAULT_BASE_PREFIX,
+     DEFAULT_PREFIX,
++    _is_base_prefix,
+     _UserOrSystem,
+     data_path,
+     deep_update,
+@@ -47,7 +48,8 @@ class Menu:
+         self.prefix = Path(prefix)
+         self.base_prefix = Path(base_prefix)
+ 
+-        if self.prefix.samefile(self.base_prefix):
++        self.is_base_environment = _is_base_prefix(self.prefix, self.base_prefix)
++        if self.is_base_environment:
+             self.env_name = "base"
+         else:
+             self.env_name = self.prefix.name
+@@ -186,15 +188,12 @@ class MenuItem:
+         in the schema; here we only look at the shape of the value, so a field that
+         opts in later needs no change on this side.
+         """
+-        is_base = None
+         for key, value in metadata.items():
+             if not isinstance(value, dict) or not value:
+                 continue
+             if not TARGET_ENVIRONMENT_KEYS.issuperset(value):
+                 continue
+-            if is_base is None:
+-                is_base = self.menu.prefix.samefile(self.menu.base_prefix)
+-            if is_base:
++            if self.menu.is_base_environment:
+                 resolved = value.get("target_environment_is_base")
+             else:
+                 resolved = value.get("target_environment_is_not_base")
+diff --git a/menuinst/utils.py b/menuinst/utils.py
+index afeeac2..368e5a4 100644
+--- a/menuinst/utils.py
++++ b/menuinst/utils.py
+@@ -88,6 +88,43 @@ DEFAULT_PREFIX = _default_prefix("target")
+ DEFAULT_BASE_PREFIX = _default_prefix("base")
+ 
+ 
++def _same_path(path: os.PathLike, other: os.PathLike) -> bool:
++    """
++    Whether two paths name the same location.
++
++    ``Path.samefile`` needs both paths to exist and raises otherwise. menuinst is
++    handed prefixes that may already be gone -- removing shortcuts for a prefix
++    that is being torn down, for instance -- so fall back to comparing normalized
++    paths, which also gets the case-insensitive filesystems on Windows right.
++    """
++    try:
++        return os.path.samefile(path, other)
++    except OSError:
++        return os.path.normcase(os.path.abspath(path)) == os.path.normcase(
++            os.path.abspath(other)
++        )
++
++
++def _is_base_prefix(prefix: os.PathLike, base_prefix: os.PathLike) -> bool:
++    """
++    Whether ``prefix`` is the base environment of its installation.
++
++    ``base_prefix`` alone cannot answer this. A conda installed *into* an
++    environment reports that environment as its own base, so a caller driven by
++    such a conda passes the environment as both prefix and base prefix.
++
++    conda lays named environments out as ``<root>/envs/<name>``, and ``<root>``
++    is itself a conda prefix, so it carries ``conda-meta``. A prefix matching
++    that layout is a named environment whatever ``base_prefix`` claims. Requiring
++    ``conda-meta`` keeps the rule from firing on an installation that merely
++    happens to live under a directory called ``envs``.
++    """
++    prefix = Path(prefix)
++    if prefix.parent.name == "envs" and (prefix.parent.parent / "conda-meta").is_dir():
++        return False
++    return _same_path(prefix, base_prefix)
++
++
+ def read_menuinst_toml(prefix: Path) -> dict:
+     """Read menuinst.toml from prefix, returning empty dict if missing.
+ 

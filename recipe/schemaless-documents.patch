@@ -1,0 +1,73 @@
+Accept menu documents without a $schema key
+
+Without this, a v2 document that leaves out $schema is handled as a v1 document.
+Leaving it out is how a document avoids being validated against a schema that
+is not published yet.
+
+Not proposed upstream yet. The check it changes came from
+https://github.com/conda/menuinst/pull/313
+
+diff --git a/menuinst/_schema.py b/menuinst/_schema.py
+index 6d6f56b..8e59968 100644
+--- a/menuinst/_schema.py
++++ b/menuinst/_schema.py
+@@ -843,11 +843,22 @@ def dump_default_to_json(write=True):
+ 
+ 
+ def validate(metadata_or_path):
++    """
++    Validate a menu document against the schema.
++
++    Documents that do not carry a `$schema` key are not validated, and None is
++    returned. This mirrors how conda-build treats such documents, and lets a
++    document opt out of validation when it targets a schema revision that is
++    not published at schemas.conda.org yet.
++    """
+     if isinstance(metadata_or_path, (str, Path)):
+         with open(metadata_or_path) as f:
+             metadata = json.load(f)
+     else:
+         metadata = metadata_or_path
++    if "$schema" not in metadata:
++        log.info("No `$schema` key found; skipping validation.")
++        return None
+     return MenuInstSchema(**metadata)
+ 
+ 
+diff --git a/menuinst/api.py b/menuinst/api.py
+index 211d1cc..6131473 100644
+--- a/menuinst/api.py
++++ b/menuinst/api.py
+@@ -253,6 +253,23 @@ def _process_all(
+ _api_remove = remove  # alias to prevent shadowing in the function below
+ 
+ 
++def _is_legacy_metadata(metadata: dict) -> bool:
++    """
++    Whether a menu document uses the menuinst v1.x format.
++
++    `$schema` cannot be the only discriminator: dropping it is the documented
++    way to opt a document out of conda-build's schema validation, and a v2
++    document that does so must still be installed as v2. Every v2 menu item
++    carries a `platforms` key, which no v1 item has, so fall back to that.
++    """
++    if "$schema" in metadata or "$id" in metadata:
++        return False
++    return not any(
++        isinstance(item, dict) and "platforms" in item
++        for item in metadata.get("menu_items", [])
++    )
++
++
+ def _install_adapter(path: str, remove: bool = False, prefix: str = DEFAULT_PREFIX, **kwargs):
+     """
+     This function is only here as a legacy adapter for menuinst v1.x.
+@@ -263,7 +280,7 @@ def _install_adapter(path: str, remove: bool = False, prefix: str = DEFAULT_PREF
+     json_path = os.path.join(prefix, path)
+     with open(json_path) as f:
+         metadata = json.load(f)
+-    if "$schema" not in metadata and "$id" not in metadata:  # old style JSON
++    if _is_legacy_metadata(metadata):  # old style JSON
+         from ._legacy import install as _legacy_install
+ 
+         if os.name == "nt":

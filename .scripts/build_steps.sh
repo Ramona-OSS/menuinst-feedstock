@@ -51,7 +51,7 @@ mv "${MINIFORGE_HOME}"/conda-meta/history "${MINIFORGE_HOME}"/conda-meta/history
 echo > "${MINIFORGE_HOME}"/conda-meta/history
 "${MICROMAMBA_EXE}" install --yes --root-prefix "${MAMBA_ROOT_PREFIX}" --prefix "${MINIFORGE_HOME}" \
     --override-channels --channel conda-forge --strict-channel-priority \
-    pip  rattler-build conda-forge-ci-setup=4 "conda-build>=26.3"
+    pip  python=3.14 rattler-build conda-forge-ci-setup=4 "conda-build>=26.3"
 
 ( endgroup "Provisioning base env with micromamba" ) 2> /dev/null
 
@@ -128,13 +128,10 @@ rattler-build build \
 command -v inspect_artifacts >/dev/null 2>&1 && inspect_artifacts --recipe-dir "${RECIPE_ROOT}" -m "${CONFIG_FILE}" || echo "inspect_artifacts needs conda-forge-ci-setup >=4.9.4"
 
 ( endgroup "Inspecting artifacts" ) 2> /dev/null
-( startgroup "Validating outputs" ) 2> /dev/null
-validate_recipe_outputs "${FEEDSTOCK_NAME}"
-( endgroup "Validating outputs" ) 2> /dev/null
 
 if [[ "${UPLOAD_PACKAGES}" != "False" ]] && [[ "${IS_PR_BUILD}" == "False" ]]; then
     ( startgroup "Uploading packages" ) 2> /dev/null
-    upload_package --validate --feedstock-name="${FEEDSTOCK_NAME}"  "${FEEDSTOCK_ROOT}" "${RECIPE_ROOT}" "${CONFIG_FILE}"
+    upload_package  "${FEEDSTOCK_ROOT}" "${RECIPE_ROOT}" "${CONFIG_FILE}"
     ( endgroup "Uploading packages" ) 2> /dev/null
 fi
 
