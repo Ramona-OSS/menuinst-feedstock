@@ -10,14 +10,27 @@ package:
 source:
   url: https://github.com/conda/menuinst/archive/${{ version }}.tar.gz
   sha256: 079ea48b73530907881526240d0bda1cc012659baee344a61b62090d52465109
+  patches:
+    # Merged upstream, not released yet
+    - 535.patch  # https://github.com/conda/menuinst/pull/535
+    - 333.patch  # https://github.com/conda/menuinst/pull/333
+    # Open upstream. 538.patch must come after 334.patch.
+    - 334.patch  # https://github.com/conda/menuinst/pull/334
+    - 536.patch  # https://github.com/conda/menuinst/pull/536
+    - 538.patch  # https://github.com/conda/menuinst/pull/538
+    # Not proposed upstream yet
+    - schemaless-documents.patch
 
 build:
-  number: 4
+  # Our builds start at 200, to sort above conda-forge's builds of the same version
+  number: 206
   noarch: ${{ "python" if not win }}
   skip:
     # The noarch package only needs to be built once; Windows needs a real
     # compiled build for menuinst.platforms.win_utils.winshortcut.
     - not win and build_platform != "linux-64"
+    - win and target_platform != "win-64"
+    - win and match(python, "<3.14")
   script:
     env:
       SETUPTOOLS_SCM_PRETEND_VERSION: ${{ version }}
@@ -82,6 +95,10 @@ tests:
           pip_check: false
       - script:
           - menuinst --help
+          - python test_patches.py
+        files:
+          recipe:
+            - test_patches.py
     else:
       - python:
           imports:
@@ -95,6 +112,10 @@ tests:
           - test -f "${SP_DIR}/menuinst/data/appkit_launcher_x86_64"
           - test -f "${SP_DIR}/menuinst/data/osx_launcher_arm64"
           - test -f "${SP_DIR}/menuinst/data/osx_launcher_x86_64"
+          - python test_patches.py
+        files:
+          recipe:
+            - test_patches.py
         requirements:
           run:
             - python ${{ python_min }}.*

@@ -1,0 +1,18 @@
+Fix the Icon= line in Linux desktop files
+
+Merged upstream, not in a release yet.
+https://github.com/conda/menuinst/pull/535
+
+diff --git a/menuinst/platforms/linux.py b/menuinst/platforms/linux.py
+index 394f976..9ea1250 100644
+--- a/menuinst/platforms/linux.py
++++ b/menuinst/platforms/linux.py
+@@ -264,7 +264,7 @@ class LinuxMenuItem(MenuItem):
+ 
+         icon = self.render_key("icon")
+         if icon:
+-            lines.append("Icon={_escape_desktop_string(self.render_key('icon')}")
++            lines.append(f"Icon={_escape_desktop_string(self.render_key('icon'))}")
+ 
+         description = self.render_key("description")
+         if description:
